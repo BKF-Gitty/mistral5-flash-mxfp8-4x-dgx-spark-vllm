@@ -2,11 +2,11 @@
 import os
 """Quality gate: short questions with one checkable answer (English, Arabic, finance arithmetic, legal facts,
 extraction, JSON), plus a tool call and a long-document recall. Greedy, low reasoning effort.
-Usage: quality.py [base_url] [model]   (default http://10.0.0.1:8895/v1 mistral-5-flash). Exit code 1 if anything fails.
+Usage: quality.py [base_url] [model]   (default http://localhost:8895/v1 mistral-5-flash). Exit code 1 if anything fails.
 A build may be promoted only if it passes everything the vLLM baseline passes (run this against both)."""
 import json, re, sys, time, random, urllib.request, unicodedata
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://%s/v1" % os.environ.get("MHOST", "10.0.0.1:8895")
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://%s/v1" % os.environ.get("MHOST", "localhost:8895")
 MODEL = sys.argv[2] if len(sys.argv) > 2 else "mistral-5-flash"
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 

@@ -6,7 +6,7 @@ Prints one line per wave and a final summary."""
 import json, os, random, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-URL = os.environ.get("URL", "http://%s/v1/chat/completions" % os.environ.get("MHOST", "10.0.0.1:8895"))
+URL = os.environ.get("URL", "http://%s/v1/chat/completions" % os.environ.get("MHOST", "localhost:8895"))
 MODEL = os.environ.get("MODEL", "mistral-5-flash")
 MIN = float(sys.argv[1]) if len(sys.argv) > 1 else 30
 doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "sample-doc.md")).read()[:12000]

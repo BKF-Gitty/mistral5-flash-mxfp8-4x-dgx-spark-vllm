@@ -1,6 +1,6 @@
 """Decode speed with a long document already in context: deepdecode.py <approx prompt tokens>..."""
 import json, time, urllib.request, random, os, sys
-URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "10.0.0.1:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
+URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "localhost:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
 for n in [int(x) for x in sys.argv[1:]]:
     rnd=random.Random(time.time_ns())
     doc=" ".join("Clause %d: the parties agree that item %d shall be delivered within %d days of the order date." % (i, rnd.randint(1,9999), rnd.randint(2,90)) for i in range(n//24))

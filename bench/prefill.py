@@ -1,5 +1,5 @@
 import json, time, urllib.request, random, os, sys
-URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "10.0.0.1:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
+URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "localhost:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
 def ttft(n):
     random.seed(time.time_ns())
     words=" ".join(f"item{random.randint(0,10**9)} costs {random.randint(1,999)} riyals;" for _ in range(n//9))

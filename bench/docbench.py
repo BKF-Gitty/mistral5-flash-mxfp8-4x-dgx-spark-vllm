@@ -1,5 +1,5 @@
 import json, time, urllib.request, sys, os
-URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "10.0.0.1:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
+URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "localhost:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
 def stream(msgs, max_tokens, **kw):
     body={"model":MODEL,"messages":msgs,"max_tokens":max_tokens,"temperature":0,"stream":True,"stream_options":{"include_usage":True},**kw}
     req=urllib.request.Request(URL,json.dumps(body).encode(),{"Content-Type":"application/json"})

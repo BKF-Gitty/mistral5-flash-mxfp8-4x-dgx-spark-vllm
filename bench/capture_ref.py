@@ -1,6 +1,6 @@
 """Capture greedy reference outputs (with top-5 logprobs) from an OpenAI-style endpoint. Usage: capture_ref.py <out.json>"""
 import json, sys, os, urllib.request
-URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "10.0.0.1:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
+URL=os.environ.get("URL","http://%s/v1/chat/completions" % os.environ.get("MHOST", "localhost:8895")); MODEL=os.environ.get("MODEL","mistral-5-flash")
 doc=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"data", "sample-doc.md")).read()[:12000]
 P={
  "en_legal":"Explain, in three short paragraphs, how a force majeure clause differs from a material adverse change clause in an acquisition agreement.",

@@ -11,7 +11,7 @@ KL is approximate: computed over the union of both top-20 lists, with the remain
 one "other" bucket. Needs the server's --max-logprobs >= 20 (vLLM's default is 20)."""
 import glob, json, math, os, sys, urllib.request
 
-URL = os.environ.get("URL", "http://%s/v1/completions" % os.environ.get("MHOST", "10.0.0.1:8895"))
+URL = os.environ.get("URL", "http://%s/v1/completions" % os.environ.get("MHOST", "localhost:8895"))
 MODEL = os.environ.get("MODEL", "mistral-5-flash")
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOPK = 20

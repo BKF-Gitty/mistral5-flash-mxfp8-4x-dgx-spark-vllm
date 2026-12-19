@@ -45,8 +45,9 @@ messages; this change wires it into vLLM's TP communicator for messages up to 2 
 as prefill chunks) and records it inside the CUDA graphs. A 4 x 5632 BF16 all-reduce drops from 67 us to 20.5 us
 and the drafter's logits all-gather from 497 us to 179 us.
 
-The second flag fuses the sum with the model's 3-stream "wide residual" update and RMSNorm at all 92 layer
-boundaries, in one CUDA kernel, which removes 92 launches per forward pass. The fork's own fused version uses
+The second flag fuses the sum with the model's 3-stream "wide residual" update and RMSNorm at each of the
+92 wide-residual boundaries of a forward pass (one per attention or feed-forward sub-layer of the 52 layers), in one
+CUDA kernel, which removes 92 launches per forward pass. The fork's own fused version uses
 torch symmetric memory and only works on one node, which is why it is switched off
 (`VLLM_MISTRAL_FUSED_AR_WIDE_RESIDUAL=0`) in the launcher.
 
