@@ -1,0 +1,2 @@
+context  258497: prefill  1685 tok/s (153 s), decode  58.7 tok/s over 600 tokens, recall 3/3 
+context  507504: prefill  1410 tok/s (360 s), decode  45.4 tok/s over 600 tokens, recall 3/3 

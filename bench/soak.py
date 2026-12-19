@@ -43,7 +43,7 @@ WEIGHTS = {"chat": 3, "prose": 4, "arabic": 3, "doc": 2, "json": 2, "tool": 2, "
 
 def call(kind):
     if kind == "long":
-        body, check = {"messages": [{"role": "user", "content": long_doc(118000) + "\n\nIn 150 words: what kind of agreement is this?"}],
+        body, check = {"messages": [{"role": "user", "content": long_doc(int(os.environ.get("SOAK_LONG_TOKENS", "118000"))) + "\n\nIn 150 words: what kind of agreement is this?"}],
                        "max_tokens": 400, "reasoning_effort": "low"}, None
     else:
         body, check = KINDS[kind]()

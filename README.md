@@ -60,6 +60,10 @@ the same image and weights.)
   tool calls, sampled replies, and a ~120K-token prompt every 12th wave), 0 errors in any rank's log.
 - **Memory:** the 8-bit non-expert weights take ~59 GiB per Spark, which leaves ~12 GiB more for the KV cache than
   BF16. Host memory left free while serving is ~1-2 GiB (`GMU=0.85`).
+- **Long context (512K, the default):** three facts planted at 10%, 50% and 90% of a ~258K and a ~507K-token
+  document all came back (3/3 each). Prefill 1,685 tok/s at 258K (153 s) and 1,410 tok/s at 507K (360 s); decode afterwards
+  58.7 and 45.4 tok/s. A 30-minute soak with a ~400K-token request every 12th wave: 120 of 120 requests correct, 0 log errors.
+  Why not 1M: see [Known limitations](#known-limitations).
 - **Startup:** about 6 minutes (5.6-6.6 measured), the same as the stock image; the conversion to 8-bit happens
   while the weights load.
 
@@ -141,6 +145,8 @@ default of 3 draft tokens), which is the baseline every result here is compared 
 scripts/start.sh profiles/stock.env && scripts/bench.sh stock     # once: the stock references for accuracy
 scripts/start.sh && scripts/bench.sh mine                         # the recommended profile
 scripts/soak.sh mine 30                                           # 30-minute mixed load
+scripts/longctx.sh mine                                           # facts planted in ~250K and ~490K-token documents
+SOAK_LONG_TOKENS=400000 scripts/soak.sh mine-long 30              # soak with a ~400K-token request every 12th wave
 ```
 
 `bench.sh` writes `bench/results/<label>.txt`: decode speed (prose, Arabic, document extraction, document JSON),
@@ -203,7 +209,13 @@ torch symmetric memory, which works only within one node.
   exactly four nodes.
 - **Preview software**: the model is a preview, and the image is a nightly vLLM with Mistral's preview fork. The
   overlay is tied to that exact image (`nemochonk-vllm:ead53fb`).
-- Tested only on the hardware above. Context above 128K was not tried (`MAXLEN=131072`).
+- **512K context, not 1M.** The model accepts 1,048,576 tokens and the memory would hold it (the KV pool is
+  4,603,028 tokens at 512K), but long prompts are slow to read: prefill falls from ~2,200 tok/s at 73K to ~1,410 at
+  507K, which took 360 s. A 1M-token prompt would take at least 13 minutes, likely more, so the default stops at
+  512K (`MAXLEN=524288`). Raise `MAXLEN` if you accept that wait; 1M was not tested here.
+- **A long prompt holds up the cluster while it is read.** In the soak, waves that included a ~400K request took
+  about 5 minutes.
+- Tested only on the hardware above.
 
 ## How it was built
 

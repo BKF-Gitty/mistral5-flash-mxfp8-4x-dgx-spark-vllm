@@ -84,6 +84,30 @@ small, but it is real and measurable, which is why the original-quality recipe e
 The original-quality build, measured the same way: Arabic memo 98.64-98.85% / 0.00092-0.00116, all texts
 98.25-98.54% / 0.00167-0.00194.
 
+## Long context (512K)
+
+`MAXLEN=524288` (the default), same profile, same memory setting (`GMU=0.85`). The KV pool holds 4,603,028 tokens
+(8.8x a full 512K request). Host memory free while serving stayed at 1-2 GiB.
+
+`scripts/longctx.sh`: a fresh contract-like document with three facts planted at 10%, 50% and 90% of its length;
+the model is asked for all three and a 200-word summary (`bench/results/longctx-8bit-512k.txt`).
+
+| prompt tokens | prefill | time to first token | decode afterwards | recall |
+|---|---|---|---|---|
+| 258K | 1,685 tok/s | 153 s | 58.7 tok/s | 3/3 |
+| 507K | 1,410 tok/s | 360 s | 45.4 tok/s | 3/3 |
+
+The standard bench at 512K (`bench/results/8bit-512k.txt`) matches the 128K runs: prose 55.1, Arabic 52.4, document
+extraction 68.2, document JSON 72.2 tok/s, decode at ~30K context 44.3 (three re-readings: 52.0-62.5), 4 users 141.6, quality gate 17/17, accuracy vs
+stock 96.85% / 0.00572.
+
+Soak at 512K (`SOAK_LONG_TOKENS=400000 scripts/soak.sh 8bit-512k 30`): **120 of 120 requests correct**, 48 waves, 62,766 tokens
+generated, 0 errors in any rank's log. Waves that included the ~400K request took about 5 minutes.
+
+**Why 512K and not 1M:** prefill slows as the prompt grows (~2,200 tok/s at 73K, 1,685 at 258K, 1,410 at 507K). A
+1M-token prompt would take at least 13 minutes to read, likely more. The model accepts 1M and the KV pool would
+hold it, so raising `MAXLEN` is possible, but it was not tested here.
+
 ## Soak
 
 `scripts/soak.sh 8bit 30` on the recommended profile: **223 of 223 requests correct over 30 minutes** (77 waves of
