@@ -32,7 +32,8 @@ direction. See [How it was built](#how-it-was-built).
 
 `profiles/recommended.env`, run end to end with this repository's scripts on 2026-12-19. Temperature 0, the
 prompts in `bench/`. Decode tok/s is tokens after the first over time after the first token, 500 tokens per reply,
-median of 3 runs; two cold starts shown. Full tables, ranges and method: [docs/RESULTS.md](docs/RESULTS.md).
+median of 3 runs; two cold starts shown, at a 128K limit. The same build at the 512K default measured the same
+(see Long context below). Full tables, ranges and method: [docs/RESULTS.md](docs/RESULTS.md).
 
 | workload | stock | **this recipe** |
 |---|---|---|
