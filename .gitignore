@@ -1,4 +1,3 @@
 cluster.env
 __pycache__/
 *.pyc
-bench/results/
