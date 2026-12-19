@@ -1,0 +1,60 @@
+Mistral 5 Flash on 4x NVIDIA DGX Spark: 8-bit (MXFP8) recipe
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+overlay/ holds modified copies of files from Apache-2.0 projects, plus new files. They are copied over the
+Python packages of the image nemochonk-vllm:ead53fb when each container starts. The image is built from
+https://github.com/benjaminpetit/nemochonk-gb10 (Apache-2.0) at commit ead53fb38c0da0d883950fd27db8a23ac46ab802,
+which layers Mistral's vLLM fork https://github.com/mistral/Mistral5-NemoChonk-Preview (Apache-2.0) at commit
+16916ca8d880553d3fa46e40715654c1b6d2f2c3 over vllm/vllm-openai:nightly-5443de9e975463966b139b7d0432f074b3f0cfc2
+(vLLM, https://github.com/vllm-project/vllm, Apache-2.0, copyright the vLLM project).
+
+MODIFIED files from vLLM / Mistral's vLLM fork (vllm/...) and from humming-kernels 0.1.20
+(https://github.com/vllm-project/humming, Apache-2.0) (humming/...):
+  humming/config/config.py
+  humming/include/humming/epilogue/gmem_writer.cuh
+  humming/kernel/humming.py
+  vllm/config/vllm.py
+  vllm/distributed/device_communicators/cuda_communicator.py
+  vllm/distributed/parallel_state.py
+  vllm/model_executor/kernels/linear/__init__.py
+  vllm/model_executor/kernels/linear/mxfp8/b12x.py
+  vllm/model_executor/layers/fused_moe/experts/fused_humming_moe.py
+  vllm/model_executor/layers/fused_moe/router/gate_linear.py
+  vllm/model_executor/layers/linear.py
+  vllm/model_executor/layers/logits_processor.py
+  vllm/model_executor/layers/quantization/online/lm_head.py
+  vllm/model_executor/layers/quantization/utils/quant_utils.py
+  vllm/models/kimi_k3/common/dsa_cache.py
+  vllm/models/mistral/mistral_large5/nvidia/all_reduce_wide_residual.py
+  vllm/models/mistral/mistral_large5/nvidia/gdp.py
+  vllm/models/mistral/mistral_large5/nvidia/indexer.py
+  vllm/models/mistral/mistral_large5/nvidia/moe.py
+  vllm/models/mistral/mistral_large5/nvidia/mtp.py
+  vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py
+  vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py
+  vllm/v1/worker/gpu/cudagraph_utils.py
+  vllm/v1/worker/gpu/model_runner.py
+  vllm/v1/worker/gpu/spec_decode/autoregressive/speculator.py
+  vllm/v1/worker/gpu/spec_decode/dspark/config.py
+  vllm/v1/worker/gpu/spec_decode/eagle/config.py
+  vllm/v1/worker/gpu/spec_decode/eagle/utils.py
+  vllm/v1/worker/gpu/spec_decode/speculator.py
+  vllm/v1/worker/gpu/spec_decode/target_dependent_ar/speculator.py
+ADDED files (new in this recipe):
+  vllm/distributed/device_communicators/rocenante_all_reduce.py
+  vllm/model_executor/layers/fused_moe/ml5_fast_moe_align.py
+  vllm/models/mistral/mistral_large5/nvidia/_roce_wide_residual.cu
+  vllm/models/mistral/mistral_large5/nvidia/_roce_wide_residual_ops.py
+  vllm/models/mistral/mistral_large5/nvidia/_sm121_bf16_gemv.cu
+  vllm/models/mistral/mistral_large5/nvidia/_sm121_glue_fusion.cu
+  vllm/models/mistral/mistral_large5/nvidia/frspec_vocab_98304.bin
+  vllm/models/mistral/mistral_large5/nvidia/sm121_bf16_gemv.py
+  vllm/models/mistral/mistral_large5/nvidia/sm121_fp8_decode.py
+  vllm/models/mistral/mistral_large5/nvidia/sm121_glue_fusion.py
+
+Each modified file keeps its original SPDX header. Changes are described in docs/CHANGES.md.
+vllm/distributed/device_communicators/rocenante_all_reduce.py calls FlashInfer's RoCEnante runtime
+(flashinfer.experimental.b12x.comm.roce, https://github.com/flashinfer-ai/flashinfer, Apache-2.0), which ships in the image.
+
+The model weights (mistralai/NemoChonk-Flash-422B-A24B-Preview) are NOT included. They are distributed by
+Mistral AI under the Mistral 5 Ecosystem Open-Weight License; see README.md.
