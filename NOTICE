@@ -24,6 +24,7 @@ MODIFIED files from vLLM / Mistral's vLLM fork (vllm/...) and from humming-kerne
   vllm/model_executor/layers/logits_processor.py
   vllm/model_executor/layers/quantization/online/lm_head.py
   vllm/model_executor/layers/quantization/utils/quant_utils.py
+  vllm/model_executor/layers/sparse_attn_indexer.py
   vllm/models/kimi_k3/common/dsa_cache.py
   vllm/models/mistral/mistral_large5/nvidia/all_reduce_wide_residual.py
   vllm/models/mistral/mistral_large5/nvidia/gdp.py

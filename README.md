@@ -2,14 +2,14 @@
 
 This recipe serves [`mistralai/NemoChonk-Flash-422B-A24B-Preview`](https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview)
 (Mistral 5 Flash Preview: 422B parameters, ~24B active, 512 experts, built-in MTP drafter) **tensor-parallel across
-4 NVIDIA DGX Spark (GB10) nodes** on Mistral's own vLLM fork, and makes it **about 1.9x as fast at decode** and
-steadier at prefill:
+4 NVIDIA DGX Spark (GB10) nodes** on Mistral's own vLLM fork, and makes it **about 1.9x as fast at decode**,
+**15-25% faster at prefill**, and able to **read a ~507K-token prompt in about 4 minutes**:
 
 - **8-bit non-expert weights, converted while the model loads.** The checkpoint's BF16 non-expert weights become
   MXFP8 (FP8 values with one power-of-two scale per 32) in memory, read by custom GB10 kernels. You download the
   official checkpoint and nothing else; no converted weights are published or needed. The routed experts stay in the
   checkpoint's MXFP4, and the target's output head stays BF16.
-- the same seven exact changes as the original-quality recipe, each behind its own switch;
+- the same eight exact changes as the original-quality recipe, each behind its own switch;
 - a measured accuracy cost: next-token agreement with the original model is a little lower than the stock build's
   own restart-to-restart variation, more so on Arabic (see [Accuracy](docs/RESULTS.md#accuracy)). **Read it before you choose this
   recipe.**
@@ -20,7 +20,7 @@ overlay behaves like the stock image.
 
 The companion recipe, [mistral5-flash-4x-dgx-spark-vllm](https://github.com/BKF-Gitty/mistral5-flash-4x-dgx-spark-vllm),
 keeps the original BF16 weights and stays inside the stock build's own variation, at about a quarter less decode
-speed (prose ~44 tok/s instead of ~57). Use that one when the answers must match the original model's.
+speed (prose ~43 tok/s instead of ~56). Use that one when the answers must match the original model's.
 
 **Built with:** Google Gemini and Anthropic Claude, two AI models working together under the repository owner's
 direction. See [How it was built](#how-it-was-built).
@@ -30,41 +30,43 @@ direction. See [How it was built](#how-it-was-built).
 
 ## Results (4x GB10, TP4, single user)
 
-`profiles/recommended.env`, run end to end with this repository's scripts on 2026-12-19. Temperature 0, the
-prompts in `bench/`. Decode tok/s is tokens after the first over time after the first token, 500 tokens per reply,
-median of 3 runs; two cold starts shown, at a 128K limit. The same build at the 512K default measured the same
-(see Long context below). Full tables, ranges and method: [docs/RESULTS.md](docs/RESULTS.md).
+`profiles/recommended.env`, run end to end with this repository's scripts on 2026-12-19 and 20, at the 512K
+default. Temperature 0, the prompts in `bench/`. Decode tok/s is tokens after the first over time after the first
+token, 500 tokens per reply, median of 3 runs; two cold starts shown. Full tables, ranges and method:
+[docs/RESULTS.md](docs/RESULTS.md).
 
 | workload | stock | **this recipe** |
 |---|---|---|
-| prose (English) | 28.9-30.2 | **57.2-57.4** |
-| Arabic | 27.5-27.9 | **51.3-53.3** |
-| document extraction (4K-token prompt) | 33.5-34.1 | **68.2-68.3** |
-| document to JSON (4K-token prompt) | 34.3-36.1 | **69.2-73.3** |
-| with ~30K tokens in context | 28.4-34.7 | **61.6-66.3** |
-| with ~94K tokens in context | 27.7 | **50.0-52.9** |
-| 4 users at once (total) | 95.5-97.6 | **141.6-149.5** |
-| prefill, ~10K / 37K / 73K-token prompt | 2,010-2,037 / 2,056-2,134 / 1,822-2,064 | **2,320-2,372 / 1,959-2,433 / 1,974-2,339** |
+| prose (English) | 28.9-30.2 | **55.7-55.8** |
+| Arabic | 27.5-27.9 | **53.0-54.3** |
+| document extraction (4K-token prompt) | 33.5-34.1 | **66.1-66.7** |
+| document to JSON (4K-token prompt) | 34.3-36.1 | **66.9-72.9** |
+| with ~30K tokens in context | 28.4-34.7 | **49.8-62.9** |
+| 4 users at once (total) | 95.5-97.6 | **152.8-155.4** |
+| prefill, ~10K / 37K / 73K-token prompt | 2,010-2,037 / 2,056-2,134 / 1,822-2,064 | **2,128-2,382 / 2,296-2,462 / 2,304-2,457** |
+| prefill, ~258K / ~507K-token prompt | not measured | **2,244 (115 s) / 2,073 (245 s)** |
 
 (The stock ranges cover two cold starts of the stock build, on Sparks 3-6; this recipe ran on Sparks 7-10, with
 the same image and weights.)
 
 - **Accuracy: a small, measured cost.** Fed the same texts, this build ranks the same next token first as the stock
-  build 96.7-96.8% of the time overall, 97.4-97.5% on an Arabic finance and legal memo, and 97.8-98.0% on an English
-  lease memo. Restarting the stock build gives 98.4-99.0% on those memos and 98.5% overall. Its predicted distributions move
+  build 96.6-96.8% of the time overall, 97.0-97.5% on an Arabic finance and legal memo, and 97.2-98.0% on an English
+  lease memo (four runs). Restarting the stock build gives 98.4-99.0% on those memos and 98.5% overall. Its predicted distributions move
   about 3x as far as a stock restart's overall, and about 7x on the Arabic memo. Perplexity is unchanged within run-to-run variation. See
   [Accuracy](docs/RESULTS.md#accuracy). If answers must match the original model, use the
   [original-quality recipe](https://github.com/BKF-Gitty/mistral5-flash-4x-dgx-spark-vllm).
 - **Quality gate:** 17/17 one-right-answer checks (English, Arabic, finance arithmetic, legal facts, extraction,
   JSON, tool call, long-document recall) on every run, as on stock.
-- **30-minute mixed soak:** 223 of 223 requests correct (1-6 users at once; chat, prose, Arabic, documents, JSON,
+- **30-minute mixed soak (first release, 128K limit):** 223 of 223 requests correct (1-6 users at once; chat, prose, Arabic, documents, JSON,
   tool calls, sampled replies, and a ~120K-token prompt every 12th wave), 0 errors in any rank's log.
 - **Memory:** the 8-bit non-expert weights take ~59 GiB per Spark, which leaves ~12 GiB more for the KV cache than
   BF16. Host memory left free while serving is ~1-2 GiB (`GMU=0.85`).
 - **Long context (512K, the default):** three facts planted at 10%, 50% and 90% of a ~258K and a ~507K-token
-  document all came back (3/3 each). Prefill 1,685 tok/s at 258K (153 s) and 1,410 tok/s at 507K (360 s); decode afterwards
-  58.7 and 45.4 tok/s. A 30-minute soak with a ~400K-token request every 12th wave: 120 of 120 requests correct, 0 log errors.
-  Why not 1M: see [Known limitations](#known-limitations).
+  document all came back (3/3 each). Prefill 2,244 tok/s at 258K (115 s) and 2,073 tok/s at 507K (245 s); decode
+  afterwards 59.0 and 59.2 tok/s. The first release took 153 s and 360 s (1,685 and 1,410 tok/s) and decoded at 58.7
+  and 45.4 tok/s; the difference is the indexer split (change 8 in [CHANGES.md](docs/CHANGES.md)). A 30-minute soak
+  with a ~400K-token request every 12th wave: 168 of 168 requests correct, 0 log errors. Why not 1M: see
+  [Known limitations](#known-limitations).
 - **Startup:** about 6 minutes (5.6-6.6 measured), the same as the stock image; the conversion to 8-bit happens
   while the weights load.
 
@@ -177,6 +179,8 @@ stock image. What each one does, and how it was checked, is in [docs/CHANGES.md]
 | `VLLM_MISTRAL5_SM121_BF16_DECODE=1` | an exact BF16 matrix-vector kernel for the BF16 target head, the router and any linear left in BF16, at 8 rows or fewer |
 | `VLLM_MISTRAL5_GLUE_FUSION=1` | one FP32 kernel per GDP layer for decode, a 5632-wide LayerNorm kernel, fused draft top-1 and log-sum-exp |
 | `VLLM_MISTRAL5_MOE_SHARED_OVERLAP=1` | the shared expert runs on a side stream while the routed experts' sum is in flight (decode) |
+| `VLLM_MISTRAL5_INDEXER_ROW_SPLIT=1` | prefill from 16K tokens of context: each rank runs the sparse-attention indexer for a quarter of the prompt's rows |
+| `VLLM_MISTRAL5_INDEXER_KEY_SPLIT=1` | decode from 128K tokens of context: each rank scores a quarter of the indexer keys, then an exact merge picks the same top 2,048 |
 | `VLLM_MISTRAL5_DRAFT_LM_HEAD_QUANT=nvfp4` | the **drafter's** head in NVFP4 (the target's head stays BF16) |
 | `VLLM_MISTRAL5_DRAFT_VOCAB_SIZE=98304` | the drafter scores the 98,304 tokens that matter for English and Arabic (all Arabic tokens kept) |
 | `VLLM_MISTRAL5_DRAFT_INPLACE_META=1` | draft-step attention metadata updated in place inside the CUDA graph |
@@ -211,11 +215,11 @@ torch symmetric memory, which works only within one node.
 - **Preview software**: the model is a preview, and the image is a nightly vLLM with Mistral's preview fork. The
   overlay is tied to that exact image (`nemochonk-vllm:ead53fb`).
 - **512K context, not 1M.** The model accepts 1,048,576 tokens and the memory would hold it (the KV pool is
-  4,603,028 tokens at 512K), but long prompts are slow to read: prefill falls from ~2,200 tok/s at 73K to ~1,410 at
-  507K, which took 360 s. A 1M-token prompt would take at least 13 minutes, likely more, so the default stops at
+  4,603,028 tokens at 512K), but long prompts take minutes to read: prefill falls from ~2,400 tok/s at 73K to ~2,070
+  at 507K, which took 245 s. A 1M-token prompt would take at least 8 minutes, likely more, so the default stops at
   512K (`MAXLEN=524288`). Raise `MAXLEN` if you accept that wait; 1M was not tested here.
-- **A long prompt holds up the cluster while it is read.** In the soak, waves that included a ~400K request took
-  about 5 minutes.
+- **A long prompt holds up the cluster while it is read.** Other users wait while a ~400K-token prompt is read
+  (about 3 minutes).
 - Tested only on the hardware above.
 
 ## How it was built
@@ -240,6 +244,12 @@ a GB10 -> A/B on the 4-node cluster (speed, the quality gate, greedy outputs) ->
   early results; they were re-run alone;
 - several claimed speed-ups that did not repeat in Claude's runs. This README reports Claude's numbers, and
   run-to-run spreads where they matter.
+
+A seventh stream came after the first release: profiling at 150-500K tokens showed the sparse-attention indexer,
+run in full on every rank, taking a third of prefill and most of the slowdown in long-context decode. Gemini split it
+across the ranks (change 8). Claude checked it with a separate code review, a teacher-forced comparison on a
+~153K-token document (switches on against off, and off against itself), on/off decode comparisons over 6 cold starts
+per arm on both clusters, and both recipes' full runs and long soaks, before adding it.
 
 The owner set one rule midway: **no speed at the expense of quality.** A 4-bit build of the non-expert weights was
 stopped and a quantized target head was dropped. This 8-bit build had already been measured (accuracy against

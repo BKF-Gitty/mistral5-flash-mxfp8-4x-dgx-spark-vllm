@@ -1,0 +1,60 @@
+== soak 8bit-h 30 min  2026-12-20 00:01:04
+wave   1 users=1 arabic                                    17.8s   50.7 tok/s  OK
+wave   2 users=2 chat,json                                 12.9s   49.7 tok/s  OK
+wave   3 users=2 prose,json                                19.7s   76.2 tok/s  OK
+wave   4 users=4 prose,tool,arabic,arabic                  28.8s   95.9 tok/s  OK
+wave   5 users=1 arabic                                    16.0s   56.3 tok/s  OK
+wave   6 users=1 arabic                                    16.8s   53.6 tok/s  OK
+wave   7 users=2 tool,doc                                  14.8s   51.5 tok/s  OK
+wave   8 users=1 prose                                     14.7s   61.2 tok/s  OK
+wave   9 users=6 prose,tool,json,tool,arabic,chat          27.6s   92.5 tok/s  OK
+wave  10 users=6 prose,tool,json,arabic,arabic,prose       36.0s  118.2 tok/s  OK
+wave  11 users=3 chat,arabic,chat                          16.5s   59.3 tok/s  OK
+wave  12 users=2 long,chat                                201.5s    2.2 tok/s  OK
+wave  13 users=3 arabic,prose,doc                          26.6s   93.8 tok/s  OK
+wave  14 users=6 doc,prose,sampled,doc,prose,chat          30.0s  123.7 tok/s  OK
+wave  15 users=6 chat,tool,arabic,arabic,json,sampled      29.2s  102.2 tok/s  OK
+wave  16 users=2 sampled,arabic                            20.0s   67.4 tok/s  OK
+wave  17 users=1 tool                                       1.1s   56.0 tok/s  OK
+wave  18 users=2 tool,tool                                  1.6s   74.2 tok/s  OK
+wave  19 users=1 sampled                                    8.3s   47.7 tok/s  OK
+wave  20 users=6 doc,chat,prose,sampled,arabic,prose       33.8s  112.6 tok/s  OK
+wave  21 users=4 tool,tool,json,chat                       11.8s   63.9 tok/s  OK
+wave  22 users=6 arabic,tool,arabic,chat,arabic,json       30.0s  112.5 tok/s  OK
+wave  23 users=6 prose,chat,json,json,sampled,prose        32.0s  109.5 tok/s  OK
+wave  24 users=1 long                                     201.3s    2.0 tok/s  OK
+wave  25 users=6 sampled,tool,doc,prose,prose,prose        33.1s  116.0 tok/s  OK
+wave  26 users=4 arabic,arabic,tool,sampled                26.5s   89.2 tok/s  OK
+wave  27 users=3 json,prose,prose                          24.6s   97.7 tok/s  OK
+wave  28 users=4 sampled,chat,sampled,doc                  17.1s   97.5 tok/s  OK
+wave  29 users=1 sampled                                    8.4s   49.3 tok/s  OK
+wave  30 users=4 arabic,chat,arabic,prose                  28.1s   96.8 tok/s  OK
+wave  31 users=1 arabic                                    17.4s   51.8 tok/s  OK
+wave  32 users=1 json                                      11.2s   53.6 tok/s  OK
+wave  33 users=2 prose,doc                                 22.7s   70.5 tok/s  OK
+wave  34 users=4 prose,prose,arabic,arabic                 32.3s  111.4 tok/s  OK
+wave  35 users=6 chat,chat,sampled,prose,prose,arabic      27.5s  117.2 tok/s  OK
+wave  36 users=2 long,chat                                201.9s    2.2 tok/s  OK
+wave  37 users=1 tool                                       1.2s   53.1 tok/s  OK
+wave  38 users=6 arabic,tool,prose,tool,doc,doc            30.1s  110.5 tok/s  OK
+wave  39 users=2 doc,arabic                                19.2s   83.1 tok/s  OK
+wave  40 users=2 sampled,tool                               9.6s   57.2 tok/s  OK
+wave  41 users=1 prose                                     17.3s   52.0 tok/s  OK
+wave  42 users=4 arabic,prose,chat,chat                    21.7s   86.5 tok/s  OK
+wave  43 users=1 sampled                                    6.9s   56.8 tok/s  OK
+wave  44 users=6 json,json,prose,prose,sampled,prose       33.6s  128.6 tok/s  OK
+wave  45 users=6 doc,doc,prose,doc,prose,sampled           33.9s  127.9 tok/s  OK
+wave  46 users=6 arabic,chat,tool,prose,prose,tool         28.1s  101.3 tok/s  OK
+wave  47 users=4 chat,prose,tool,sampled                   20.6s   67.5 tok/s  OK
+wave  48 users=1 long                                     201.6s    2.0 tok/s  OK
+wave  49 users=2 tool,arabic                               16.8s   57.4 tok/s  OK
+wave  50 users=2 doc,chat                                  11.8s   62.5 tok/s  OK
+wave  51 users=6 prose,tool,prose,chat,chat,chat           22.7s   87.3 tok/s  OK
+wave  52 users=2 prose,chat                                16.8s   55.8 tok/s  OK
+wave  53 users=3 json,prose,sampled                        23.2s   78.1 tok/s  OK
+SOAK 168 requests in 53 waves over 30 min: 168 ok, 0 failed, 92655 tokens
+== errors in each rank's log (Traceback / ERROR / CUDA error / illegal memory access)
+rank 0: 0
+rank 1: 0
+rank 2: 0
+rank 3: 0

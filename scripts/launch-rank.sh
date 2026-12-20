@@ -46,7 +46,7 @@ docker run -d --name "$NAME" --restart no \
     --served-model-name "$SERVED_NAME" --host 0.0.0.0 --port "$PORT" \
     --tokenizer-mode mistral --config-format mistral --load-format mistral \
     --tensor-parallel-size "$NNODES" \
-    --gpu-memory-utilization "$GMU" --max-model-len "$MAXLEN" --max-num-seqs "$SEQS" \
+    --gpu-memory-utilization "$GMU" --max-model-len "$MAXLEN" --max-num-seqs "$SEQS" ${BATCHED:+--max-num-batched-tokens "$BATCHED"} \
     --speculative-config "{\"method\": \"mtp\", \"num_speculative_tokens\": $MTP_K}" \
     --reasoning-parser mistral --tool-call-parser mistral --enable-auto-tool-choice \
     --distributed-executor-backend mp --nnodes "$NNODES" --node-rank "$RANK" \

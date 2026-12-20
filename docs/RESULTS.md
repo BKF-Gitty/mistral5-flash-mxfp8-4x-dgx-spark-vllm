@@ -1,11 +1,17 @@
 # Results: 8-bit recipe
 
-All numbers come from `scripts/bench.sh` and `scripts/soak.sh`, run with this repository's scripts and profiles
-on 2026-12-19. The raw output of every run is in [`bench/results/`](../bench/results/).
+All numbers come from `scripts/bench.sh`, `scripts/longctx.sh` and `scripts/soak.sh`, run with this repository's
+scripts and profiles on 2026-12-19 and 20. The raw output of every run is in [`bench/results/`](../bench/results/).
+
+**Two versions of the profile.** The first release (2026-12-19) had changes 0-7. The current
+`profiles/recommended.env` adds change 8 (the sparse-attention indexer split). Both are measured below; sections
+say which one they show.
 
 ## Setup
 
-- **This recipe:** Sparks 7-10, `profiles/recommended.env`, two cold starts (`8bit-a`, `8bit-b`), then the soak.
+- **This recipe:** Sparks 7-10. First release: two cold starts (`8bit-a`, `8bit-b`, 128K limit), then the soak.
+  Current profile: two cold starts at the 512K default (`8bit-h-a`, `8bit-h-b`), the long-context test and a soak
+  with ~400K-token requests.
 - **Stock baseline:** `profiles/stock.env` (the image as built, no overlay, the fork's default of 3 draft tokens) on
   Sparks 3-6 (`bench/results/stock.txt`). Both clusters are 4x GB10 on one switch, with the same image and the same
   weights (checked by checksum on all nodes). Earlier, the same 8-bit build measured on both clusters gave prose
@@ -18,6 +24,15 @@ on 2026-12-19. The raw output of every run is in [`bench/results/`](../bench/res
   2K-token warm-up. Each size runs twice.
 
 ## Decode
+
+**Current profile** (`8bit-h-a`, `8bit-h-b`): prose 55.7 / 55.8, Arabic 54.3 / 53.0, document extraction 66.1 /
+66.7, document JSON 72.9 / 66.9, ~30K context 49.8 / 62.9, Arabic finance at high effort 51.7 / 52.2, 4 users at
+once 152.8 / 155.4 tok/s total. Within the start-to-start spread of the first release's runs below and at 512K
+(prose 55.1-57.4, Arabic 51.3-53.3). Change 8 does not run at these lengths (it starts at 16K and 128K tokens of
+context); a matched comparison over 6 cold starts per arm on the original-quality build found no difference in
+short-context decode with it on or off (see that recipe's RESULTS.md).
+
+**First release against stock:**
 
 | workload | stock | **8-bit, run a** | **8-bit, run b** | change (median of runs) |
 |---|---|---|---|---|
@@ -40,15 +55,20 @@ on 2026-12-19. The raw output of every run is in [`bench/results/`](../bench/res
 
 The first pass at each size is the slower one. Stock prefill also varies from day to day: on another day the same
 stock build measured 1,203 / 1,556-2,154 / 1,615. At prefill this build is steadier, and 13-15% faster on the
-second pass.
+second pass (first release).
+
+Current profile: ~10K 2,364, 2,382 / 2,361, 2,128; ~37K 2,448, 2,457 / 2,462, 2,296; ~73K 2,370, 2,457 / 2,350,
+2,304 tok/s (runs a / b). The original-quality recipe reads prompts 8,192 tokens per step; on this build that
+measured 3-16% slower at these sizes (see change 9 in [CHANGES.md](CHANGES.md)), so this recipe keeps vLLM's 2,048.
 
 ## Quality gate and greedy outputs
 
 - **17 / 17** checks with one right answer (English, Arabic, finance arithmetic, legal facts, extraction, JSON, a
-  tool call, and recall of three facts from a long document) on both runs, as on stock.
+  tool call, and recall of three facts from a long document) on every run of both profiles, as on stock.
 - **Greedy outputs vs stock** (96 tokens per prompt): the JSON extraction is identical token for token (58/58). The
   other five prompts follow stock for 6-42 tokens and then take a different word at a near-tie. At the split,
-  stock's word is always this build's first or second choice.
+  stock's word is always this build's first or second choice. The current profile does the same
+  (`bench/results/greedy-8bit-h.txt`: 58/58 on JSON, the others split after 6-42 tokens).
 
 ## Accuracy
 
@@ -81,36 +101,51 @@ about 3 points less often (94.1-94.4% against 97.5%) and moves about 3x as far; 
 stock against 2.885 and 2.878). On the 17-check quality gate and in the soak, no answer was wrong. The cost is
 small, but it is real and measurable, which is why the original-quality recipe exists alongside this one.
 
+**Current profile:** all texts 96.73% / 0.00624 and 96.64% / 0.00555, Arabic memo 96.96% / 0.00537 and 97.48% /
+0.00492, lease memo 97.57% / 0.00522 and 97.24% / 0.00536, perplexity 2.885 and 2.888: the same cost as the first
+release, within run-to-run variation. Change 8 is exact; it was checked on a ~153K-token document with the
+original-quality build (see that recipe's RESULTS.md).
+
 The original-quality build, measured the same way: Arabic memo 98.64-98.85% / 0.00092-0.00116, all texts
 98.25-98.54% / 0.00167-0.00194.
 
 ## Long context (512K)
 
-`MAXLEN=524288` (the default), same profile, same memory setting (`GMU=0.85`). The KV pool holds 4,603,028 tokens
-(8.8x a full 512K request). Host memory free while serving stayed at 1-2 GiB.
+`MAXLEN=524288` (the default), same memory setting (`GMU=0.85`). The KV pool holds 4,603,028 tokens (8.8x a full
+512K request). Host memory free while serving stayed at 1-2 GiB.
 
 `scripts/longctx.sh`: a fresh contract-like document with three facts planted at 10%, 50% and 90% of its length;
-the model is asked for all three and a 200-word summary (`bench/results/longctx-8bit-512k.txt`).
+the model is asked for all three and a 200-word summary (`bench/results/longctx-8bit-h.txt` for the current
+profile, `longctx-8bit-512k.txt` for the first release).
 
-| prompt tokens | prefill | time to first token | decode afterwards | recall |
-|---|---|---|---|---|
-| 258K | 1,685 tok/s | 153 s | 58.7 tok/s | 3/3 |
-| 507K | 1,410 tok/s | 360 s | 45.4 tok/s | 3/3 |
+| prompt tokens | profile | prefill | time to first token | decode afterwards | recall |
+|---|---|---|---|---|---|
+| 258K | first release | 1,685 tok/s | 153 s | 58.7 tok/s | 3/3 |
+| 258K | **current** | **2,244 tok/s** | **115 s** | **59.0 tok/s** | 3/3 |
+| 507K | first release | 1,410 tok/s | 360 s | 45.4 tok/s | 3/3 |
+| 507K | **current** | **2,073 tok/s** | **245 s** | **59.2 tok/s** | 3/3 |
 
-The standard bench at 512K (`bench/results/8bit-512k.txt`) matches the 128K runs: prose 55.1, Arabic 52.4, document
+A second cluster (Sparks 3-6; `8bit-h-cluster2`, `8bit-h-8k-cluster2`, and `8bit-8k-*` for the first release with the chunk) measured the current profile at 2,252 / 2,083 tok/s prefill and 60.8 / 56.6 tok/s
+decode, and with the 8K prefill chunk added, 2,159 / 1,973 and 62.7 / 61.6: slower prefill, so the chunk is not
+used here.
+
+The first release's standard bench at 512K (`bench/results/8bit-512k.txt`) matches its 128K runs: prose 55.1, Arabic 52.4, document
 extraction 68.2, document JSON 72.2 tok/s, decode at ~30K context 44.3 (three re-readings: 52.0-62.5), 4 users 141.6, quality gate 17/17, accuracy vs
 stock 96.85% / 0.00572.
 
 Soak at 512K (`SOAK_LONG_TOKENS=400000 scripts/soak.sh 8bit-512k 30`): **120 of 120 requests correct**, 48 waves, 62,766 tokens
 generated, 0 errors in any rank's log. Waves that included the ~400K request took about 5 minutes.
 
-**Why 512K and not 1M:** prefill slows as the prompt grows (~2,200 tok/s at 73K, 1,685 at 258K, 1,410 at 507K). A
-1M-token prompt would take at least 13 minutes to read, likely more. The model accepts 1M and the KV pool would
+Soak of the current profile at 512K (`bench/results/soak-8bit-h.txt`): **168 of 168 requests correct**, 53 waves,
+92,655 tokens generated, 0 errors in any rank's log.
+
+**Why 512K and not 1M:** prefill slows as the prompt grows (current profile: ~2,400 tok/s at 73K, 2,244 at 258K,
+2,073 at 507K). A 1M-token prompt would take at least 8 minutes to read, likely more. The model accepts 1M and the KV pool would
 hold it, so raising `MAXLEN` is possible, but it was not tested here.
 
 ## Soak
 
-`scripts/soak.sh 8bit 30` on the recommended profile: **223 of 223 requests correct over 30 minutes** (77 waves of
+`scripts/soak.sh 8bit 30` on the first release's profile, 128K limit: **223 of 223 requests correct over 30 minutes** (77 waves of
 1-6 users at once: short chat, English and Arabic prose, 4K-document summaries, JSON mode, tool calls,
 temperature-1.0 sampling, and a ~120K-token request every 12th wave), 118,821 tokens generated, **0 errors** in any
 rank's server log. Each response is checked for an HTTP error, an abnormal stop, an empty answer, invalid JSON or a
@@ -128,7 +163,8 @@ kernel author's own runs; the rest are Claude's independent runs.
 | + 8-bit weights, BF16 router, NVFP4 draft head, MoE input fix | 50.7 | 49.2 | 61.3 / 62.4 | 2,303-2,357 / 2,027-2,424 / 2,098-2,335 |
 | + smarter drafting (reduced draft vocabulary, early exit, draft clean-ups) | 53.1 | 51.5 | 63.0 / 70.6 | 2,290-2,302 / 1,962-2,395 / 2,048-2,297 |
 | + sync-free early exit, exact BF16 kernel, glue kernels, shared-expert overlap | 54.9 | 56.7 | 66.1 / 75.4 | 2,107-2,411 |
-| **this recipe, run end to end with its own scripts (two runs)** | **57.2-57.4** | **51.3-53.3** | **68.2-68.3 / 69.2-73.3** | **2,320-2,372 / 1,959-2,433 / 1,974-2,339** |
+| first release, run end to end with its own scripts (two runs) | 57.2-57.4 | 51.3-53.3 | 68.2-68.3 / 69.2-73.3 | 2,320-2,372 / 1,959-2,433 / 1,974-2,339 |
+| **current: + indexer split (two runs)** | **55.7-55.8** | **53.0-54.3** | **66.1-66.7 / 66.9-72.9** | **2,128-2,382 / 2,296-2,462 / 2,304-2,457** |
 
 Single-user decode moves by a few tok/s from one cold start to the next (Arabic 51.3 to 56.7 across the last two
 rows; the cause was not pinned down). Compare builds by their ranges, not by one reading.

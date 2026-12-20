@@ -10,9 +10,20 @@ from typing import Self
 import torch
 
 from vllm.config import VllmConfig
+from vllm.distributed.parallel_state import (
+    get_tp_group,
+    model_parallel_is_initialized,
+)
+from vllm.logger import init_logger
 from vllm.model_executor.layers.sparse_attn_indexer import MXFP4_BLOCK_SIZE
 from vllm.model_executor.models.deepseek_v2 import DeepseekV32IndexerCache
 from vllm.platforms import current_platform
+from vllm.triton_utils import tl, triton
+from vllm.utils.deep_gemm import (
+    get_num_sms,
+    get_paged_mqa_logits_metadata,
+    has_deep_gemm,
+)
 from vllm.utils.math_utils import cdiv
 from vllm.utils.torch_utils import kv_cache_dtype_str_to_dtype
 from vllm.v1.attention.backend import AttentionBackend, CommonAttentionMetadata
@@ -33,6 +44,148 @@ from vllm.v1.kv_cache_interface import (
     get_kv_quant_mode,
 )
 from vllm.v1.kv_cache_layout import KVCacheLayout
+
+
+logger = init_logger(__name__)
+
+_FALSY_ENV = frozenset(("", "0", "false", "no", "off"))
+_ENV_INDEXER_KEY_SPLIT = "VLLM_MISTRAL5_INDEXER_KEY_SPLIT"
+_ENV_INDEXER_KEY_SPLIT_MIN_SEQ_LEN = "VLLM_MISTRAL5_INDEXER_KEY_SPLIT_MIN_SEQ_LEN"
+_DEFAULT_KEY_SPLIT_MIN_SEQ_LEN = 131072
+
+
+def is_indexer_key_split_enabled() -> bool:
+    return (
+        os.environ.get(_ENV_INDEXER_KEY_SPLIT, "0").strip().lower() not in _FALSY_ENV
+    )
+
+
+def indexer_key_split_min_seq_len() -> int:
+    raw = os.environ.get(
+        _ENV_INDEXER_KEY_SPLIT_MIN_SEQ_LEN, str(_DEFAULT_KEY_SPLIT_MIN_SEQ_LEN)
+    ).strip()
+    return max(0, int(raw)) if raw else _DEFAULT_KEY_SPLIT_MIN_SEQ_LEN
+
+
+@dataclass(slots=True)
+class TPKeySplitDecodeMetadata:
+    """Static-buffer decode metadata for 4-way TP key-split indexer (H2)."""
+
+    block_table: torch.Tensor
+    seq_lens: torch.Tensor
+    schedule_metadata: torch.Tensor
+    use_split_pred: torch.Tensor
+    use_rep_pred: torch.Tensor
+    decode_width: int
+    page_size: int
+    tp_rank: int
+    tp_world_size: int
+    min_seq_len: int
+
+
+@triton.jit(
+    do_not_specialize=[
+        "num_rows",
+        "full_bt_stride",
+        "split_bt_stride",
+        "full_bt_width",
+        "split_bt_width",
+        "min_seq_len",
+    ]
+)
+def _prepare_tp_key_split_decode_kernel(
+    full_seq_lens_ptr,
+    full_bt_ptr,
+    split_seq_lens_ptr,
+    split_bt_ptr,
+    use_split_pred_ptr,
+    use_rep_pred_ptr,
+    num_rows,
+    full_bt_stride,
+    split_bt_stride,
+    full_bt_width,
+    split_bt_width,
+    min_seq_len,
+    TP_RANK: tl.constexpr,
+    TP_WORLD: tl.constexpr,
+    PAGE_SIZE: tl.constexpr,
+    BLOCK_SIZE: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    if pid < num_rows:
+        L = tl.load(full_seq_lens_ptr + pid)
+        L = tl.maximum(L, 0)
+        group_stride = TP_WORLD * PAGE_SIZE
+        full_groups = L // group_stride
+        rem = L - full_groups * group_stride
+        extra = tl.minimum(tl.maximum(rem - TP_RANK * PAGE_SIZE, 0), PAGE_SIZE)
+        local_L = full_groups * PAGE_SIZE + extra
+        tl.store(split_seq_lens_ptr + pid, local_L)
+
+        num_local_pages = (local_L + PAGE_SIZE - 1) // PAGE_SIZE
+        copy_pages = tl.minimum(tl.maximum(num_local_pages, 1), split_bt_width)
+        src_row = full_bt_ptr + pid.to(tl.int64) * full_bt_stride
+        dst_row = split_bt_ptr + pid.to(tl.int64) * split_bt_stride
+        for start in range(0, copy_pages, BLOCK_SIZE):
+            offs = start + tl.arange(0, BLOCK_SIZE)
+            mask = offs < copy_pages
+            src_cols = offs * TP_WORLD + TP_RANK
+            in_bounds = mask & (src_cols < full_bt_width)
+            blk = tl.load(src_row + src_cols, mask=in_bounds, other=0)
+            tl.store(dst_row + offs, blk, mask=mask)
+
+    if pid == 0:
+        max_L = tl.full((), 0, tl.int32)
+        for r in range(0, num_rows):
+            val = tl.load(full_seq_lens_ptr + r)
+            max_L = tl.maximum(max_L, val)
+        use_split = max_L >= min_seq_len
+        tl.store(use_split_pred_ptr, use_split)
+        tl.store(use_rep_pred_ptr, ~use_split)
+
+
+def prepare_tp_key_split_decode_buffers(
+    full_seq_lens: torch.Tensor,
+    full_block_table: torch.Tensor,
+    split_seq_lens: torch.Tensor,
+    split_block_table: torch.Tensor,
+    use_split_pred: torch.Tensor,
+    use_rep_pred: torch.Tensor,
+    *,
+    tp_rank: int,
+    tp_world_size: int,
+    page_size: int,
+    min_seq_len: int,
+) -> None:
+    """Populate per-rank page-interleaved decode block table, local seq_lens,
+    and GPU branch predicates without host synchronization."""
+    num_rows = full_seq_lens.numel()
+    if num_rows <= 0:
+        use_split_pred.fill_(False)
+        use_rep_pred.fill_(True)
+        return
+    full_sl_1d = full_seq_lens.reshape(-1)
+    split_sl_1d = split_seq_lens.reshape(-1)
+    assert full_sl_1d.is_contiguous() and split_sl_1d.is_contiguous()
+    _prepare_tp_key_split_decode_kernel[(num_rows,)](
+        full_sl_1d,
+        full_block_table,
+        split_sl_1d,
+        split_block_table,
+        use_split_pred,
+        use_rep_pred,
+        num_rows,
+        full_block_table.stride(0),
+        split_block_table.stride(0),
+        full_block_table.shape[1],
+        split_block_table.shape[1],
+        int(min_seq_len),
+        TP_RANK=tp_rank,
+        TP_WORLD=tp_world_size,
+        PAGE_SIZE=page_size,
+        BLOCK_SIZE=256,
+        num_warps=4,
+    )
 
 
 def kimi_k3_indexer_uses_fp4(vllm_config: VllmConfig) -> bool:
@@ -95,14 +248,112 @@ class KimiK3IndexerMetadataBuilder(DeepseekV32IndexerMetadataBuilder):
         self._draft_inplace_meta = (
             os.environ.get("VLLM_MISTRAL5_DRAFT_INPLACE_META", "0") == "1"
         )
+        self._tp_key_split_enabled = (
+            is_indexer_key_split_enabled()
+            and current_platform.is_cuda()
+            and has_deep_gemm()
+            and self.dcp_world_size == 1
+            and not self.use_pcp
+            and not self.indexer_uses_fp4
+            and self.compress_ratio == 1
+            and model_parallel_is_initialized()
+            and get_tp_group().world_size > 1
+        )
+        if self._tp_key_split_enabled:
+            tp_group = get_tp_group()
+            self._ks_tp_rank = tp_group.rank_in_group
+            self._ks_tp_world_size = tp_group.world_size
+            self._ks_page_size = int(self.kv_cache_spec.num_states)
+            self._ks_min_seq_len = indexer_key_split_min_seq_len()
+            max_decode_tokens = self.expanded_block_table_buffer.shape[0]
+            bt_width = self.expanded_block_table_buffer.shape[1]
+            split_bt_width = cdiv(bt_width, self._ks_tp_world_size)
+            self._ks_block_table_buffer = torch.zeros(
+                (max_decode_tokens, split_bt_width),
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._ks_seq_lens_buffer = torch.zeros(
+                (max_decode_tokens,),
+                dtype=torch.int32,
+                device=self.device,
+            )
+            self._ks_schedule_metadata_buffer = torch.empty_like(
+                self.scheduler_metadata_buffer
+            )
+            self._ks_use_split_pred = torch.zeros(
+                (), dtype=torch.bool, device=self.device
+            )
+            self._ks_use_rep_pred = torch.ones(
+                (), dtype=torch.bool, device=self.device
+            )
+            max_model_len = self.vllm_config.model_config.max_model_len
+            self._ks_decode_width = (
+                cdiv(max_model_len, self._ks_tp_world_size * self._ks_page_size)
+                * self._ks_page_size
+            )
+            # Warm up Triton kernel eagerly before any CUDA graph capture.
+            prepare_tp_key_split_decode_buffers(
+                self.decode_seq_lens_buffer[:1],
+                self.expanded_block_table_buffer[:1],
+                self._ks_seq_lens_buffer[:1],
+                self._ks_block_table_buffer[:1],
+                self._ks_use_split_pred,
+                self._ks_use_rep_pred,
+                tp_rank=self._ks_tp_rank,
+                tp_world_size=self._ks_tp_world_size,
+                page_size=self._ks_page_size,
+                min_seq_len=self._ks_min_seq_len,
+            )
+            logger.info_once(
+                "ML5_INDEXER_KEY_SPLIT metadata ready: tp_world=%d page=%d "
+                "decode_width=%d min_seq_len=%d",
+                self._ks_tp_world_size,
+                self._ks_page_size,
+                self._ks_decode_width,
+                self._ks_min_seq_len,
+            )
+
+    def _refresh_tp_key_split(
+        self,
+        ks: TPKeySplitDecodeMetadata,
+        full_seq_lens: torch.Tensor,
+        full_block_table: torch.Tensor,
+    ) -> None:
+        prepare_tp_key_split_decode_buffers(
+            full_seq_lens,
+            full_block_table,
+            ks.seq_lens,
+            ks.block_table,
+            ks.use_split_pred,
+            ks.use_rep_pred,
+            tp_rank=ks.tp_rank,
+            tp_world_size=ks.tp_world_size,
+            page_size=ks.page_size,
+            min_seq_len=ks.min_seq_len,
+        )
+        sched = get_paged_mqa_logits_metadata(
+            ks.seq_lens,
+            ks.page_size,
+            ks.schedule_metadata.shape[0] - 1,
+        )
+        ks.schedule_metadata.copy_(sched)
 
     def update_draft_decode_metadata(
         self, metadata: DeepseekV32IndexerMetadata
     ) -> None:
         super().update_draft_decode_metadata(metadata)
+        decode = metadata.decode
+        if (
+            self._tp_key_split_enabled
+            and decode is not None
+            and metadata.num_decode_tokens > 0
+        ):
+            ks = getattr(metadata, "tp_key_split", None)
+            if ks is not None:
+                self._refresh_tp_key_split(ks, decode.seq_lens, decode.block_table)
         if not self._draft_inplace_meta or self.compress_ratio > 1:
             return
-        decode = metadata.decode
         assert decode is not None
         n = metadata.num_decode_tokens
         if n <= 0:
@@ -160,6 +411,36 @@ class KimiK3IndexerMetadataBuilder(DeepseekV32IndexerMetadataBuilder):
                 self.dcp_rank,
                 self.cp_kv_cache_interleave_size,
             )
+        if (
+            self._tp_key_split_enabled
+            and metadata.decode is not None
+            and not metadata.decode.requires_padding
+            and metadata.decode.indices is None
+            and metadata.decode.global_seq_lens is None
+            and metadata.decode.seq_lens.ndim == 2
+            and metadata.decode.seq_lens.shape[1] == 1
+        ):
+            decode = metadata.decode
+            num_rows = decode.seq_lens.shape[0]
+            ks_seq_lens = self._ks_seq_lens_buffer[:num_rows].unsqueeze(-1)
+            ks_bt = self._ks_block_table_buffer[:num_rows]
+            ks_sched = self._ks_schedule_metadata_buffer[
+                : decode.schedule_metadata.shape[0]
+            ]
+            ks = TPKeySplitDecodeMetadata(
+                block_table=ks_bt,
+                seq_lens=ks_seq_lens,
+                schedule_metadata=ks_sched,
+                use_split_pred=self._ks_use_split_pred,
+                use_rep_pred=self._ks_use_rep_pred,
+                decode_width=self._ks_decode_width,
+                page_size=self._ks_page_size,
+                tp_rank=self._ks_tp_rank,
+                tp_world_size=self._ks_tp_world_size,
+                min_seq_len=self._ks_min_seq_len,
+            )
+            self._refresh_tp_key_split(ks, decode.seq_lens, decode.block_table)
+            metadata.tp_key_split = ks  # type: ignore[attr-defined]
         return metadata
 
 
