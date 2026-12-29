@@ -1,0 +1,18 @@
+Comparing results/ref-8bit-h-a.json vs results/ref-stock.json:
+Prompt       | Agree     | Exact | First split (ref vs cand, top-2 margins)
+----------------------------------------------------------------------------------------------------
+en_legal     |  27/96    | True  | idx 27: ' Should'(-1.588, gap=0.047) vs ' Force'(-1.634, gap=0.003); ref in cand top-2
+ar_finance   |  11/96    | True  | idx 11: ' revenues'(-0.628, gap=0.142) vs ' revenue'(-0.646, gap=0.104); ref in cand top-2
+math         |  11/96    | True  | idx 11: ' quarterly'(-1.170, gap=0.025) vs ' lease'(-1.065, gap=0.456); ref in cand top-2
+json         |  58/58    | True  | 100% match
+code         |  36/96    | True  | idx 36: ' only'(-0.634, gap=0.181) vs ' block'(-0.691, gap=0.060); ref in cand top-2
+doc          |   7/96    | True  | idx 7: ' of'(-0.617, gap=0.163) vs ' in'(-0.689, gap=0.009); ref in cand top-2
+Comparing results/ref-8bit-h-b.json vs results/ref-stock.json:
+Prompt       | Agree     | Exact | First split (ref vs cand, top-2 margins)
+----------------------------------------------------------------------------------------------------
+en_legal     |  38/96    | True  | idx 38: ' external'(-0.866, gap=0.142) vs ' extraordinary'(-0.760, gap=0.483); ref in cand top-2
+ar_finance   |  22/96    | True  | idx 22: ' Should'(-0.775, gap=0.194) vs ' I'(-0.796, gap=0.076); ref in cand top-2
+math         |   6/96    | True  | idx 6: ' math'(-0.733, gap=0.179) vs ' calculation'(-0.769, gap=0.081); ref in cand top-2
+json         |  58/58    | True  | 100% match
+code         |  36/96    | True  | idx 36: ' only'(-0.634, gap=0.181) vs ' block'(-0.671, gap=0.102); ref in cand top-2
+doc          |  42/96    | True  | idx 42: ' exact'(-1.010, gap=0.118) vs ' final'(-0.884, gap=0.386); ref in cand top-2
